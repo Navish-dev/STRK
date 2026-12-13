@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SATARK · Crime prediction</title>
+    <link rel="icon" href="./assets/satark.svg" />
+    <link rel="stylesheet" href="./assets/vendor/leaflet.css" />
+    <link rel="stylesheet" href="./assets/style.css" />
+    <link rel="stylesheet" href="./assets/forecast.css" />
+    <script defer src="./assets/vendor/leaflet.js"></script>
+    <script defer src="./assets/vendor/lucide.min.js"></script>
+    <script defer src="./assets/forecast.js"></script>
+    <script defer src="./assets/pages.js"></script>
+    <script defer src="./assets/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="./" class="brand"
+        ><img src="./assets/satark.svg" alt="" />SATARK</a
+      >
+      <nav>
+        <button id="forecast" aria-pressed="true">
+          <i data-lucide="trending-up"></i>Prediction
+        </button>
+        <button id="explorer" aria-pressed="false">
+          <i data-lucide="map"></i>Explorer
+        </button>
+        <button id="patterns" aria-pressed="false">
+          <i data-lucide="chart-no-axes-column"></i>Time patterns
+        </button>
+        <button data-open="method">
+          <i data-lucide="book-open"></i>Method
+        </button>
+      </nav>
+      <button class="tag" data-open="method">
+        <i data-lucide="flask-conical"></i>Synthetic data
+      </button>
+      <button class="primary" id="exportButton" disabled>
+        <i data-lucide="download"></i>Export
+      </button>
+    </header>
+    <main>
+      <section class="canvas">
+        <div class="filters">
+          <label
+            ><i data-lucide="map-pin"></i
+            ><select id="city" aria-label="City"></select
+            ><i data-lucide="chevron-down"></i
+          ></label>
+          <label
+            ><i data-lucide="shapes"></i
+            ><select id="category" aria-label="Category"></select
+            ><i data-lucide="chevron-down"></i
+          ></label>
+          <label id="yearFilter" hidden
+            ><i data-lucide="calendar-days"></i
+            ><select id="year" aria-label="Year"></select
+            ><i data-lucide="chevron-down"></i
+          ></label>
+          <label id="monthFilter"
+            ><i data-lucide="calendar-days"></i>
+            <select id="month" aria-label="Prediction month"></select>
+            <i data-lucide="chevron-down"></i
+          ></label>
+          <button id="reset" title="Reset city filters and selection">
+            <i data-lucide="rotate-ccw"></i>Reset
+          </button>
+        </div>
+        <div id="forecastView" aria-live="polite">Computing forecasts…</div>
+        <div id="mapView" hidden>
+          <div
+            id="map"
+            aria-label="Interactive incident map. Click to select a centre."
+          ></div>
+          <div class="mapTools">
+            <div class="switch">
+              <button id="points" aria-pressed="true">
+                <i data-lucide="scatter-chart"></i>Points
+              </button>
+              <button id="clusters" aria-pressed="false">
+                <i data-lucide="group"></i>Clusters
+              </button>
+            </div>
+            <label id="clusterSettings" hidden
+              >Groups
+              <select id="k" aria-label="Number of clusters">
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+                <option selected>5</option>
+                <option>6</option>
+                <option>7</option>
+                <option>8</option>
+              </select>
+            </label>
+          </div>
+          <div class="zoom">
+            <button id="recenter" title="Fit city" aria-label="Fit city">
+              <i data-lucide="locate-fixed"></i>
+            </button>
+            <button id="plus" aria-label="Zoom in">
+              <i data-lucide="plus"></i>
+            </button>
+            <button id="minus" aria-label="Zoom out">
+              <i data-lucide="minus"></i>
+            </button>
+          </div>
+          <div class="mapCaption">
+            <div id="mapLegend"></div>
+            <span id="offline" hidden
+              >Basemap unavailable · coordinate view</span
+            >
+            <span id="hint">Click anywhere to move the search area</span>
+          </div>
+        </div>
+        <div id="timeView" hidden></div>
+      </section>
+      <aside id="evaluation"></aside>
+      <aside id="areaPanel" hidden>
+        <div class="asideTop">
+          <div class="row">
+            <h1>Area insights</h1>
+            <button
+              id="locate"
+              title="Enter coordinates"
+              aria-label="Enter coordinates"
+              data-open="coords"
+            >
+              <i data-lucide="crosshair"></i>
+            </button>
+          </div>
+          <div id="coordinates">Loading dataset…</div>
+          <div class="row radius">
+            <label for="radius">Search radius</label
+            ><output id="km" for="radius">10 km</output>
+          </div>
+          <input type="range" min="1" max="25" value="10" id="radius" />
+          <div class="row ticks"><span>1 km</span><span>25 km</span></div>
+        </div>
+        <div id="stats" aria-live="polite"></div>
+        <div class="compareActions">
+          <button id="chanceButton" class="outline" data-open="chance" disabled>
+            <i data-lucide="dices"></i>Chance check
+          </button>
+          <button id="pin" class="outline" disabled>
+            <i data-lucide="git-compare-arrows"></i
+            ><span>Compare two areas</span>
+          </button>
+          <p id="compareHelp">
+            Pin this area, then select another point on the map.
+          </p>
+        </div>
+      </aside>
+    </main>
+    <div id="error" role="alert" hidden>
+      Couldn’t load results. <button id="retry">Try again</button>
+    </div>
+    <dialog id="method">
+      <form method="dialog">
+        <button aria-label="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>How SATARK works</h2>
+      <p id="datasetInfo"></p>
+      <h3>Predict monthly crime counts</h3>
+      <p>
+        For each city and category, a Poisson regression predicts the next
+        month’s count from the previous month, the same month last year, the
+        last three months’ average and the annual cycle. No target-month events
+        are used in training.
+      </p>
+      <p>
+        The last 12 observed months are replayed in order, refitting on earlier
+        data each time. The 90% interval assumes Poisson counts and a fixed
+        estimated rate. Actual coverage can differ. The forecast is one month
+        beyond the dataset, not a live estimate.
+      </p>
+      <h3>1 · Choose a location</h3>
+      <p>
+        The initial centre is the mean of the city’s event coordinates. The
+        Haversine formula measures distance along a sphere. Only records
+        assigned to this city and matching your filters are counted.
+      </p>
+      <h3>2 · Compare equal areas</h3>
+      <p>
+        Pin A, then click the map to position B. Both circles use the same
+        radius and filters. Shared events count in both circles. These are raw
+        counts without population or reporting adjustments.
+      </p>
+      <h3>3 · Explore groups</h3>
+      <p>
+        K-Means groups nearby points using a local kilometre approximation.
+        Colours show group membership; numbered markers show group size. The
+        algorithm creates groups even in random data. These are not danger zones
+        or predictions.
+      </p>
+      <p>
+        Source: <code>crimes.csv</code> · Generator:
+        <code>satarkgenerate_data.py</code> ·
+        <a href="https://github.com/Navish-dev/STRK#prediction-task" target="_blank" rel="noopener">Model documentation ↗</a>
+      </p>
+    </dialog>
+    <dialog id="chance">
+      <form method="dialog">
+        <button aria-label="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>Could this mix happen by chance?</h2>
+      <div id="experiment"></div>
+      <p>
+        For each category, the range covers the middle 95% of counts from random
+        samples of the same size, drawn without replacement. It uses the
+        hypergeometric distribution.
+      </p>
+      <p>
+        Even random data can fall outside a range, especially when you try many
+        categories or locations. This checks category mix, not spatial
+        clustering or real-world risk.
+      </p>
+    </dialog>
+    <dialog id="coords">
+      <form method="dialog">
+        <button aria-label="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>Set area centre</h2>
+      <p>
+        Coordinates in decimal degrees. The selected city filter still applies.
+      </p>
+      <form id="coordinateForm">
+        <label
+          >Latitude<input
+            required
+            type="number"
+            step="any"
+            min="-90"
+            max="90"
+            id="lat"
+        /></label>
+        <label
+          >Longitude<input
+            required
+            type="number"
+            step="any"
+            min="-180"
+            max="180"
+            id="lon"
+        /></label>
+        <button class="primary">Apply coordinates</button>
+      </form>
+    </dialog>
+    <dialog id="export">
+      <form method="dialog">
+        <button aria-label="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>Export selection</h2>
+      <p id="exportInfo"></p>
+      <button class="outline" id="csv">
+        <i data-lucide="file-spreadsheet"></i>Download events (.csv)
+      </button>
+      <button class="outline" id="print">
+        <i data-lucide="printer"></i>Print report / Save PDF
+      </button>
+    </dialog>
+    <article id="report"></article>
+  </body>
+</html>
