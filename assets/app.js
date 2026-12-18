@@ -1,8 +1,8 @@
 const $ = (id) => document.getElementById(id);
-const orange = "#ff6937";
-const blue = "#43c6eb";
+const amber = "#ffc456";
+const blue = "#74ceff";
 const palette = [
-  orange,
+  amber,
   blue,
   "#ffe075",
   "#c792ff",
@@ -13,7 +13,8 @@ const palette = [
 ];
 let dataset, result, focus, pin, request, timer;
 let grouped = false;
-let predicting = true;
+let heatmap = false;
+let predicting = false;
 let pendingFit = true;
 
 lucide.createIcons();
@@ -35,8 +36,17 @@ tiles.on("load", () => {
   $("offline").hidden = [...loaded].some((tile) => tile.naturalWidth > 1);
 });
 const overlay = L.layerGroup().addTo(map);
-L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
-new ResizeObserver(() => map.invalidateSize()).observe($("map"));
+L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
+let previousOffset = 0;
+new ResizeObserver(() => {
+  if ($("mapView").hidden) return;
+  const offset = mapOffset();
+  map.invalidateSize();
+  if (!pendingFit && offset !== previousOffset) {
+    map.panBy([(offset - previousOffset) / 2, 0], { animate: false });
+  }
+  previousOffset = offset;
+}).observe($("map"));
 
 function options(id, values, all) {
   const node = $(id);
@@ -65,6 +75,7 @@ async function init() {
     $("city").value = "Delhi";
     $("datasetInfo").textContent =
       `${dataset.count.toLocaleString("en-IN")} synthetic events across ${dataset.cities.length} Indian cities. Locations are randomly scattered around city centres, dates are random, and category frequencies are weighted. This dataset cannot measure real crime or safety.`;
+    setView(location.hash === "#time", location.hash === "#forecast");
     refresh();
   } catch (error) {
     $("error").hidden = false;
@@ -132,15 +143,21 @@ async function load() {
   }
 }
 
-function fit() {
+function mapOffset() {
+  return Math.max(0, $("map").offsetWidth - $("mapView").offsetWidth);
+}
+
+function fit(all = false) {
   if (!result || $("mapView").hidden) return;
   const [lat, lon] = result.center;
+  const span = all ? 0.265 : 0.152;
+  previousOffset = mapOffset();
   map.fitBounds(
     [
-      [lat - 0.265, lon - 0.265],
-      [lat + 0.265, lon + 0.265],
+      [lat - span, lon - span],
+      [lat + span, lon + span],
     ],
-    { padding: [20, 38], animate: false },
+    { paddingTopLeft: [10, 62], paddingBottomRight: [previousOffset + 10, 42], animate: false },
   );
   pendingFit = false;
 }
@@ -150,15 +167,15 @@ function circle(area, color, letter) {
   L.circle(center, {
     radius: result.radius * 1000,
     color,
-    weight: 2,
-    fillOpacity: 0.095,
-    dashArray: letter === "A" ? "6 5" : null,
+    weight: 1.6,
+    fillOpacity: 0.065,
+    dashArray: letter === "A" ? "4 5" : "8 5",
     interactive: false,
   }).addTo(overlay);
   const icon = L.divIcon({
     className: "centerMarker",
-    iconSize: [28, 28],
-    html: `<span style="background:${color}">${letter || "+"}</span>`,
+    iconSize: [32, 32],
+    html: `<span style="--marker:${color}">${letter || "●"}</span>`,
   });
   L.marker(center, { icon, interactive: false, keyboard: false }).addTo(
     overlay,
@@ -174,23 +191,24 @@ function drawMap() {
   const group = new Map();
   clusters.forEach((c, i) => c.ids.forEach((id) => group.set(id, i)));
   if (pinned) circle(pinned, blue, "A");
-  circle(selected, orange, pinned ? "B" : "");
-  for (const e of events) {
+  circle(selected, amber, pinned ? "B" : "");
+  if (heatmap) new DensityLayer(events).addTo(overlay);
+  for (const e of heatmap ? [] : events) {
     const color = grouped
       ? palette[group.get(e.id)]
       : inside.has(e.id)
-        ? orange
+        ? amber
         : reference.has(e.id)
           ? blue
-          : "#d4deeb";
+          : "#a3bdda";
     const highlighted = inside.has(e.id) || reference.has(e.id) || grouped;
     L.circleMarker([e.lat, e.lon], {
-      radius: highlighted ? 4 : 3.2,
+      radius: highlighted ? 4.6 : 3,
       fillColor: color,
-      fillOpacity: highlighted ? 0.96 : 0.61,
-      color: "#0e1724",
-      weight: 1,
-      opacity: 0.6,
+      fillOpacity: highlighted ? 1 : 0.78,
+      color: highlighted ? color : "#10202b",
+      weight: highlighted ? 6 : 1,
+      opacity: highlighted ? 0.21 : 0.85,
       bubblingMouseEvents: true,
     })
       .bindTooltip(
@@ -210,16 +228,41 @@ function drawMap() {
       keyboard: false,
     }).addTo(overlay);
   });
-  $("mapLegend").innerHTML = grouped
+  $("mapLegend").innerHTML = heatmap
+    ? 'Sparse <span class="ramp"></span> Dense · relative to view'
+    : grouped
     ? `${clusters.length} groups · labels show event counts`
     : `<i></i>${pinned ? "Area B" : "In radius"} ${pinned ? '<i class="blue"></i>Area A' : ""}<i class="gray"></i>Other events`;
   $("hint").textContent = events.length
-    ? `Click the map to move ${pinned ? "area B" : "the search area"}`
+    ? `Click the map to move ${pinned ? "area B" : "the centre"}`
     : "No events match these filters";
 }
 
-const coords = (a) => `${a.lat.toFixed(4)}°, ${a.lon.toFixed(4)}°`;
+const coords = (a) => `${Math.abs(a.lat).toFixed(4)}° ${a.lat < 0 ? "S" : "N"}, ${Math.abs(a.lon).toFixed(4)}° ${a.lon < 0 ? "W" : "E"}`;
 const pct = (n, d) => (d ? `${((100 * n) / d).toFixed(1)}%` : "—");
+
+function preview(area) {
+  const annual = !result.year;
+  const labels = annual ? dataset.years : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const values = annual ? labels.map(y => area.years[y] || 0) : area.week;
+  const max = Math.max(...values, 1);
+  const points = values.map((v, i) => `${8 + i * 284 / (labels.length - 1)},${62 - v * 48 / max}`);
+  $("trendPreview").innerHTML = `
+    <span class="row">Incident trend <span class="period">${annual ? "Yearly" : "By day"} ↗</span></span>
+    <svg viewBox="0 0 300 68" aria-hidden="true">
+      <defs><linearGradient id="fade" x2="0" y2="1">
+        <stop stop-color="${amber}" stop-opacity=".35"/><stop offset="1" stop-color="${amber}" stop-opacity="0"/>
+      </linearGradient></defs>
+      <path d="M8 64 L${points.join(" ")} L292 64Z" stroke="none" fill="url(#fade)"/>
+      <polyline points="${points.join(" ")}" fill="none" stroke="${amber}" stroke-width="2"/>
+      ${points.map((point,i) => {
+        const [x,y] = point.split(",");
+        return `<circle cx="${x}" cy="${y}" r="3" fill="${amber}"><title>${labels[i]}: ${values[i]}</title></circle>`;
+      }).join("")}
+    </svg>
+    <span class="row period">${labels.map(label => `<span>${label}</span>`).join("")}</span>`;
+}
+
 function render() {
   const {
     selected: a,
@@ -234,12 +277,10 @@ function render() {
   const shared = b ? b.ids.filter((id) => a.ids.includes(id)).length : 0;
   const delta = a.count - reference.count;
   const label = b ? "Area B" : "Selected area";
-  const comparison = b
-    ? `${delta === 0 ? "Equal counts" : `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} in B`} · ${shared} shared events`
-    : total.count
-      ? `${pct(a.count, total.count)} of ${total.count} matching events in ${city}`
-      : "No matching events in this city";
+  const comparison = `${delta === 0 ? "Equal counts" : `${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} in B`} · ${shared} shared events`;
   $("coordinates").textContent = (b ? "B · " : "") + coords(a);
+  $("place").textContent = city;
+  preview(a);
   const categories = dataset.categories.filter(
     (c) => !category || category === c,
   );
@@ -255,10 +296,11 @@ function render() {
     <table><thead><tr><th>Category</th><th>Actual</th><th>Range</th><th>Result</th></tr></thead><tbody>${ranges}</tbody></table>`
     : `<p>${category ? "Choose All categories to compare the incident mix." : "Select an area containing at least one event."}</p>`;
   const rows = categories
+    .sort((x, y) => (a.categories[y] || 0) - (a.categories[x] || 0))
     .map((c) => {
       const n = a.categories[c] || 0;
       const ref = reference.categories[c] || 0;
-      return `<div class="barRow"><span>${c}</span><div class="track">
+      return `<div class="barRow" title="${label}: ${pct(n, a.count)} · ${b ? "Area A" : city}: ${pct(ref, reference.count)}"><span>${c}</span><div class="track">
       <div style="width:${(100 * n) / (a.count || 1)}%"></div>
       ${reference.count ? `<em style="left:${(100 * ref) / reference.count}%"></em>` : ""}
       </div><b>${n}</b></div>`;
@@ -266,21 +308,23 @@ function render() {
     .join("");
   $("stats").innerHTML = `
     <section class="counts">
-      <div class="row"><div><span>${label}</span><strong>${a.count}</strong></div>
-      <div><span>${b ? "Area A" : city + " total"}</span><strong>${reference.count}</strong></div></div>
-      <p>${comparison}</p>
+      <div class="row"><div><span>${b ? label : "In radius"}</span><strong>${a.count}</strong></div>
+      <div><span>${b ? "Area A" : "City total"}</span><strong>${reference.count}</strong></div>
+      ${b ? "" : `<div class="ring" title="Share of matching city incidents in the selected radius" style="--share:${total.count ? a.count / total.count * 360 : 0}deg"><b>${pct(a.count, total.count)}</b></div>`}</div>
+      ${b ? `<p>${comparison}</p>` : ""}
     </section>
-    <section class="mix"><h2>${category ? "Share of matching events" : "Incident mix"}</h2>
-      <div class="key" ${category ? "hidden" : ""}><span></span>${label} share <em></em>${b ? "Area A" : "City"} share</div>
+    <section class="mix"><h2>${category ? "Category share" : "Incident breakdown"}</h2>
+      <div class="key" ${category ? "hidden" : ""}><span></span>${b ? "Area B" : "In radius"} share <em></em>${b ? "Area A" : "City"} share</div>
       ${category ? `<p>${label}: ${pct(a.count, total.count)} of ${city}’s ${total.count} ${category.toLowerCase()} records.${b ? ` Area A: ${pct(b.count, total.count)}.` : ""}</p>` : rows}
-      <p>${!a.count ? "Move the centre or expand the radius to include events." : category ? "" : "Bars show percentages. Numbers show event counts."}</p>
+      ${!a.count ? "<p>Move the centre or expand the radius to include events.</p>" : ""}
     </section>`;
   $("pin").querySelector("span").textContent = b
     ? "End comparison"
     : "Compare two areas";
   $("compareHelp").textContent = b
-    ? `A · ${coords(b)} · Both radii ${radius} km`
-    : "Pin this area, then select another point on the map.";
+    ? `A is pinned. Select another point for B.`
+    : "";
+  $("compareHelp").hidden = !b;
   const detail = `${city} · ${category || "All categories"} · ${year || "All years"} · ${radius} km`;
   $("exportInfo").textContent =
     `${detail}. ${a.count} selected events${b ? `, ${b.count} in area A` : ""}. Synthetic data only.`;
@@ -323,6 +367,10 @@ function renderTime(a, b) {
 function setView(time, prediction = false) {
   const switched = prediction !== predicting;
   predicting = prediction;
+  const view = prediction ? "forecast" : time ? "time" : "map";
+  document.body.dataset.view = view;
+  document.title = `SATARK · ${prediction ? "Forecast" : time ? "Time patterns" : "Map explorer"}`;
+  history.replaceState(null, "", view === "map" ? location.pathname : `#${view}`);
   for (const name of ["forecastView", "monthFilter", "evaluation"])
     $(name).hidden = !predicting;
   for (const name of ["areaPanel", "yearFilter"]) $(name).hidden = predicting;
@@ -338,9 +386,11 @@ function setView(time, prediction = false) {
   if (switched) refresh();
 }
 
-function setMode(value) {
+function setMode(value, heat = false) {
   grouped = value;
-  $("points").setAttribute("aria-pressed", !value);
+  heatmap = heat;
+  $("points").setAttribute("aria-pressed", !value && !heat);
+  $("heat").setAttribute("aria-pressed", heat);
   $("clusters").setAttribute("aria-pressed", value);
   $("clusterSettings").hidden = !value;
   refresh();
@@ -352,6 +402,7 @@ function reset() {
   pendingFit = true;
   $("category").value = $("year").value = "";
   $("radius").value = 10;
+  $("radius").style.removeProperty("--progress");
   $("km").textContent = "10 km";
   $("k").value = 5;
   setMode(false);
@@ -374,11 +425,12 @@ $("coordinateForm").onsubmit = (e) => {
   focus = [+$("lat").value, +$("lon").value];
   $("coords").close();
   setView(false);
-  map.panTo(focus);
+  map.panTo(map.unproject(map.project(focus).add([mapOffset() / 2, 0])));
   refresh();
 };
 $("radius").oninput = () => {
   $("km").textContent = `${$("radius").value} km`;
+  $("radius").style.setProperty("--progress", `${(($("radius").value - 1) / 24) * 100}%`);
   refresh(100);
 };
 $("city").onchange = () => {
@@ -390,14 +442,16 @@ $("category").onchange = $("year").onchange = $("k").onchange = () => refresh();
 $("reset").onclick = reset;
 $("clusters").onclick = () => setMode(true);
 $("points").onclick = () => setMode(false);
+$("heat").onclick = () => setMode(false, true);
 $("explorer").onclick = () => setView(false);
 $("forecast").onclick = () => setView(false, true);
 $("exportButton").onclick = () =>
   predicting ? exportForecast() : $("export").showModal();
 $("patterns").onclick = () => setView(true);
+$("trendPreview").onclick = () => setView(true);
 $("plus").onclick = () => map.zoomIn();
 $("minus").onclick = () => map.zoomOut();
-$("recenter").onclick = fit;
+$("recenter").onclick = () => fit(true);
 $("retry").onclick = () => (dataset ? refresh() : init());
 document.querySelectorAll("[data-open]").forEach(
   (button) =>

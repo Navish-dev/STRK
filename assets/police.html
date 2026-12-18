@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SATARK · Police data</title>
+    <link rel="icon" href="satark.svg">
+    <link rel="stylesheet" href="vendor/leaflet.css">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="portal.css">
+    <script defer src="vendor/lucide.min.js"></script>
+    <script defer src="vendor/leaflet.js"></script>
+    <script defer src="heat.js"></script>
+    <script defer src="police.js"></script>
+  </head>
+  <body data-pages class="portal police">
+    <header>
+      <a class="brand" href="../"><img src="satark.svg" alt="">SATARK</a>
+      <nav aria-label="Workspace">
+        <a href="../"><i data-lucide="map"></i>Map explorer</a>
+        <a href="../#time"><i data-lucide="chart-no-axes-column"></i>Time patterns</a>
+        <a href="../#forecast"><i data-lucide="trending-up"></i>Forecast</a>
+        <a href="police.html" aria-current="page"><i data-lucide="database"></i>Police data</a>
+      </nav>
+      <div class="tools">
+        <a class="sosLink" href="safety.html"><i data-lucide="siren"></i>SOS</a>
+        <a class="avatar" href="safety.html#access" aria-label="Account"><i data-lucide="user-round"></i></a>
+      </div>
+    </header>
+    <main>
+      <div class="eyebrow"><i data-lucide="database"></i>Official sources</div>
+      <h1>Police data</h1>
+      <p>These records come from police departments and are separate from the simulation. Counts reflect reporting, not personal safety.</p>
+      <div class="tabs">
+        <button id="india" aria-pressed="true">Delhi · annual totals</button>
+        <button id="us" aria-pressed="false">San Francisco · map</button>
+      </div>
+      <section id="delhi" class="card">
+        <div class="sectionHead">
+          <h2>Delhi Police · 2011–2021</h2>
+          <div class="categoryField">
+            <label for="head">Crime category</label>
+            <select id="head"></select>
+          </div>
+        </div>
+        <p>Full calendar years only. Totals overlap with subcategories. Delhi Police publishes city-wide counts in this table, without incident locations.</p>
+        <div id="annual" aria-live="polite"></div>
+        <a href="https://delhipolice.gov.in/statistics" target="_blank" rel="noopener">Delhi Police statistics ↗</a>
+        · <a href="data/delhi.json" download>Download annual data</a>
+      </section>
+      <section id="sf" class="card" hidden>
+        <h2>San Francisco Police Department</h2>
+        <p id="fresh" role="status">Loading the latest published rows…</p>
+        <p>Latest 2,000 geocoded report rows by incident date, including non-criminal reports. One case can have several rows. Locations are shifted to nearby intersections. Publication is delayed.</p>
+        <div class="sectionHead">
+          <div class="categoryField">
+            <label for="filter">Incident category</label>
+            <select id="filter"></select>
+          </div>
+          <div class="tabs">
+            <button id="density" aria-pressed="true">Heatmap</button>
+            <button id="dots" aria-pressed="false">Points</button>
+          </div>
+        </div>
+        <div id="street" aria-label="San Francisco incident map"></div>
+        <p id="selection" aria-live="polite"></p>
+        <p id="scale">Sparse <span class="ramp"></span> Dense · relative to this view</p>
+        <a href="https://data.sf.gov/d/wg3w-h783" target="_blank" rel="noopener">DataSF · SFPD reports ↗</a>
+        · <button id="download" disabled>Download filtered JSON</button>
+      </section>
+    </main>
+  </body>
+</html>

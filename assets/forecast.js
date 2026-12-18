@@ -41,7 +41,7 @@ function drawForecast() {
     .join("");
   $("forecastView").innerHTML = `
     <section class="projection">
-      <div class="row"><h1>Crime prediction</h1><span class="mode">${actual ? "Historical replay" : "Next month"}</span></div>
+      <div class="row"><h1>Incident forecast</h1><span class="mode">${actual ? "Historical replay" : "Next month"}</span></div>
       <p>${city} · ${category || "All categories"} · ${monthName(m.month)}</p>
       <div class="projectedNumbers">
         <div><strong>${m.estimate.toFixed(1)}</strong>Expected incidents</div>
@@ -77,15 +77,14 @@ function drawForecast() {
   $("evaluation").innerHTML = `
     <h2>How accurate is it?</h2>
     <p>Mean absolute error across 12 one-month forecasts. Lower is better.</p>
-    ${scores.map(([label, n]) => `<div class="score"><div class="row">${label}<b>${n.toFixed(2)}</b></div><div class="track"><div style="width:${(100 * n) / largest}%;background:${n === smallest ? "#f56330" : "#92a2b5"}"></div></div></div>`).join("")}
+    ${scores.map(([label, n]) => `<div class="score"><div class="row">${label}<b>${n.toFixed(2)}</b></div><div class="track"><div style="width:${(100 * n) / largest}%;background:${n === smallest ? "var(--accent)" : "#788ca5"}"></div></div></div>`).join("")}
     <p>The lowest error was ${smallest.toFixed(2)} incidents per month (${scores
       .filter((s) => s[1] === smallest)
       .map((s) => s[0].toLowerCase())
       .join(" and ")}).</p>
-    <section class="mix"><h2>What the model uses</h2><p>Monthly ${category ? category.toLowerCase() + " " : ""}counts in ${city}, starting in ${monthName(start)}. Each prediction uses recent counts, last year’s count and the month of the year.</p>
-    <p>After each test month, the model learns from that month before making its next prediction.</p></section>
-    <section class="mix"><h2>Why synthetic data matters</h2><p>Dates were generated randomly, so past patterns may not repeat. This tests the forecasting method, not real-world crime risk.</p></section>
-    <button class="outline" id="openMap">Explore recorded incidents →</button>`;
+    <section class="mix"><h2>Model inputs</h2><p>Monthly ${category ? category.toLowerCase() + " " : ""}counts in ${city} since ${monthName(start)}. The model uses recent counts, the same month last year and seasonal patterns.</p></section>
+    <section class="mix"><h2>About this simulation</h2><p>Incident dates are random. The forecast tests a method and cannot measure real-world crime risk.</p></section>
+    <button class="outline" id="openMap">Explore incidents on the map →</button>`;
   $("openMap").onclick = () => setView(false);
 }
 

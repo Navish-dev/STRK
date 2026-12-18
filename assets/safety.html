@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>SATARK · SOS &amp; account</title>
+    <link rel="icon" href="satark.svg">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="portal.css">
+    <script defer src="vendor/lucide.min.js"></script>
+    <script defer src="safety.js"></script>
+  </head>
+  <body data-pages class="portal private">
+    <header>
+      <a class="brand" href="../"><img src="satark.svg" alt="">SATARK</a>
+      <nav aria-label="Workspace">
+        <a href="../"><i data-lucide="map"></i>Map explorer</a>
+        <a href="../#time"><i data-lucide="chart-no-axes-column"></i>Time patterns</a>
+        <a href="../#forecast"><i data-lucide="trending-up"></i>Forecast</a>
+        <a href="police.html"><i data-lucide="database"></i>Police data</a>
+      </nav>
+      <div class="tools">
+        <button id="logout" hidden>Sign out</button>
+        <a class="sosLink" href="safety.html" aria-current="page"><i data-lucide="siren"></i>SOS</a>
+      </div>
+    </header>
+    <main>
+      <div class="eyebrow"><i data-lucide="shield"></i>Personal safety</div>
+      <h1>Emergency help</h1>
+      <p>In India, call 112 for immediate assistance. Elsewhere, use your local emergency number. SATARK is not monitored by police.</p>
+      <div class="actions">
+        <a class="danger" href="tel:112"><i data-lucide="phone"></i>Call 112 · India</a>
+        <button id="locateMe">Attach my location</button>
+        <a id="sms" href="sms:?body=I%20need%20help.%20Please%20call%20me."><i data-lucide="message-square"></i>Compose SOS text</a>
+      </div>
+      <p id="where">Location off. Calls and texts open your phone app; complete the action there.</p>
+      <p id="message" role="status"></p>
+      <p id="staticNote" class="warning" hidden>Accounts and contact alerts require the SATARK server.
+        <a href="https://github.com/Navish-dev/STRK#run-locally">Run the full version ↗</a></p>
+      <section class="card" id="access" hidden>
+        <h2>Private alerts</h2>
+        <p>Pair with trusted people to send and acknowledge alerts. Sign in with a password and your authenticator app.</p>
+        <div class="tabs">
+          <button id="signIn" aria-pressed="true">Sign in</button>
+          <button id="signUp" aria-pressed="false">Create account</button>
+        </div>
+        <form id="credentials">
+          <label>Username<input id="name" required pattern="[a-zA-Z0-9_\-]{3,32}" autocomplete="username" placeholder="3–32 letters, digits, _ or -"></label>
+          <label>Password<input type="password" id="password" minlength="12" maxlength="128" required autocomplete="current-password" placeholder="At least 12 characters"></label>
+          <label id="otpLabel">Authenticator code<input id="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+          <button class="primary" id="submit">Sign in</button>
+        </form>
+        <form id="enrollment" hidden>
+          <p>Scan with an authenticator app or enter the setup key manually. Keep the key private. Confirm within 10 minutes.</p>
+          <img id="qr" alt="Authenticator enrollment QR code">
+          <code id="secret"></code>
+          <label>Six-digit code<input id="verifyCode" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required></label>
+          <button class="primary">Verify and create account</button>
+        </form>
+      </section>
+      <div id="account" hidden>
+        <section class="card">
+          <h2 id="greeting"></h2>
+          <p id="targets"></p>
+          <p class="warning">Contacts must open this page to see alerts. Active pages check every 5 seconds. Delivery to an inbox does not mean anyone has seen it.</p>
+          <label id="dispatchLabel" hidden><input id="dispatch" type="checkbox"> Also request help from the configured responder service</label>
+          <button id="send" class="danger">Send SOS</button>
+          <details><summary>Account ID for responder setup</summary><code id="accountId"></code></details>
+        </section>
+        <section class="card">
+          <h2>Alerts · last 24 hours</h2>
+          <p>Marking an alert resolved clears its location. It does not cancel any external request. A responder status of “accepted” confirms only that the service accepted the request.</p>
+          <div id="alerts" aria-live="polite"></div>
+        </section>
+        <section class="card">
+          <h2>Trusted contacts</h2>
+          <p>To receive someone's alerts, generate a one-use code and give it to them privately. They enter it below. Pair in both directions to send each other alerts.</p>
+          <button class="secondary" id="invite">Generate invitation</button>
+          <p id="inviteCode"></p>
+          <form id="pair">
+            <label>Code from someone who will receive your alerts<input id="pairCode" required maxlength="64" autocomplete="off"></label>
+            <button class="primary">Connect contact</button>
+          </form>
+          <div id="contacts"></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
