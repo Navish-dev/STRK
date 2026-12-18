@@ -3,41 +3,43 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SATARK · Crime prediction</title>
+    <meta name="theme-color" content="#101419" />
+    <title>SATARK · Map explorer</title>
     <link rel="icon" href="/assets/satark.svg" />
     <link rel="stylesheet" href="/assets/vendor/leaflet.css" />
     <link rel="stylesheet" href="/assets/style.css" />
     <link rel="stylesheet" href="/assets/forecast.css" />
+    <link rel="stylesheet" href="/assets/portal.css" />
     <script defer src="/assets/vendor/leaflet.js"></script>
     <script defer src="/assets/vendor/lucide.min.js"></script>
     <script defer src="/assets/forecast.js"></script>
+    <script defer src="/assets/heat.js"></script>
     <script defer src="/assets/app.js"></script>
   </head>
-  <body>
+  <body class="lab" data-view="map">
     <header>
       <a href="/" class="brand"
         ><img src="/assets/satark.svg" alt="" />SATARK</a
       >
-      <nav>
-        <button id="forecast" aria-pressed="true">
-          <i data-lucide="trending-up"></i>Prediction
-        </button>
-        <button id="explorer" aria-pressed="false">
-          <i data-lucide="map"></i>Explorer
+      <nav aria-label="Workspace">
+        <button id="explorer" aria-pressed="true">
+          <i data-lucide="map"></i>Map explorer
         </button>
         <button id="patterns" aria-pressed="false">
           <i data-lucide="chart-no-axes-column"></i>Time patterns
         </button>
-        <button data-open="method">
-          <i data-lucide="book-open"></i>Method
+        <button id="forecast" aria-pressed="false">
+          <i data-lucide="trending-up"></i>Forecast
         </button>
+        <a href="/assets/police.html"><i data-lucide="database"></i>Police data</a>
       </nav>
-      <button class="tag" data-open="method">
-        <i data-lucide="flask-conical"></i>Synthetic data
-      </button>
-      <button class="primary" id="exportButton" disabled>
-        <i data-lucide="download"></i>Export
-      </button>
+      <div class="tools">
+        <button id="exportButton" disabled aria-label="Export" title="Export">
+          <i data-lucide="download"></i><span>Export</span>
+        </button>
+        <a class="sosLink" href="/assets/safety.html"><i data-lucide="siren"></i>SOS</a>
+        <a class="avatar" href="/assets/safety.html#access" title="Account" aria-label="Account"><i data-lucide="user-round"></i></a>
+      </div>
     </header>
     <main>
       <section class="canvas">
@@ -52,22 +54,25 @@
             ><select id="category" aria-label="Category"></select
             ><i data-lucide="chevron-down"></i
           ></label>
-          <label id="yearFilter" hidden
+          <label id="yearFilter"
             ><i data-lucide="calendar-days"></i
             ><select id="year" aria-label="Year"></select
             ><i data-lucide="chevron-down"></i
           ></label>
-          <label id="monthFilter"
+          <label id="monthFilter" hidden
             ><i data-lucide="calendar-days"></i>
             <select id="month" aria-label="Prediction month"></select>
             <i data-lucide="chevron-down"></i
           ></label>
-          <button id="reset" title="Reset city filters and selection">
-            <i data-lucide="rotate-ccw"></i>Reset
+          <button id="reset" title="Reset filters and selection" aria-label="Reset filters and selection">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <button class="tag" data-open="method" title="About this simulation">
+            <i data-lucide="flask-conical"></i>Simulated data
           </button>
         </div>
-        <div id="forecastView" aria-live="polite">Computing forecasts…</div>
-        <div id="mapView" hidden>
+        <div id="forecastView" aria-live="polite" hidden>Computing forecasts…</div>
+        <div id="mapView">
           <div
             id="map"
             aria-label="Interactive incident map. Click to select a centre."
@@ -80,6 +85,7 @@
               <button id="clusters" aria-pressed="false">
                 <i data-lucide="group"></i>Clusters
               </button>
+              <button id="heat" aria-pressed="false"><i data-lucide="flame"></i>Heatmap</button>
             </div>
             <label id="clusterSettings" hidden
               >Groups
@@ -105,6 +111,7 @@
               <i data-lucide="minus"></i>
             </button>
           </div>
+          <button id="trendPreview" title="View time patterns" aria-label="Open time patterns for the selected area"></button>
           <div class="mapCaption">
             <div id="mapLegend"></div>
             <span id="offline" hidden
@@ -115,11 +122,15 @@
         </div>
         <div id="timeView" hidden></div>
       </section>
-      <aside id="evaluation"></aside>
-      <aside id="areaPanel" hidden>
+      <aside id="evaluation" hidden></aside>
+      <aside id="areaPanel">
         <div class="asideTop">
-          <div class="row">
-            <h1>Area insights</h1>
+          <div class="row areaHeading">
+            <div>
+              <div class="eyebrow"><i data-lucide="scan"></i>Area insights</div>
+              <h1 id="place">Delhi</h1>
+              <div id="coordinates">Loading coordinates…</div>
+            </div>
             <button
               id="locate"
               title="Enter coordinates"
@@ -129,7 +140,6 @@
               <i data-lucide="crosshair"></i>
             </button>
           </div>
-          <div id="coordinates">Loading dataset…</div>
           <div class="row radius">
             <label for="radius">Search radius</label
             ><output id="km" for="radius">10 km</output>
@@ -142,7 +152,7 @@
           <button id="chanceButton" class="outline" data-open="chance" disabled>
             <i data-lucide="dices"></i>Chance check
           </button>
-          <button id="pin" class="outline" disabled>
+          <button id="pin" class="primary" disabled>
             <i data-lucide="git-compare-arrows"></i
             ><span>Compare two areas</span>
           </button>
@@ -159,7 +169,7 @@
       <form method="dialog">
         <button aria-label="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>How SATARK works</h2>
+      <h2>About the simulation</h2>
       <p id="datasetInfo"></p>
       <h3>Predict monthly crime counts</h3>
       <p>
@@ -193,6 +203,9 @@
         algorithm creates groups even in random data. These are not danger zones
         or predictions.
       </p>
+      <p>Heatmap colours compare the local concentration of displayed records
+        at the current zoom. Blue is sparse, yellow and red are denser. The
+        scale resets when the view changes. For published data, open Police data.</p>
       <p>
         Source: <code>crimes.csv</code> · Generator:
         <code>satarkgenerate_data.py</code> ·

@@ -1,12 +1,50 @@
-# SATARK · Crime prediction and spatial analysis
+# SATARK · Police data, private alerts and crime analysis
 
 [Open the live demo](https://navish-dev.github.io/STRK/)
 
-**How many crime incidents will be recorded next month in a selected city and category?** SATARK forecasts counts, tests the model against two simple alternatives and maps the underlying records.
+| View | Data and purpose |
+| --- | --- |
+| Police data | Delhi Police annual statistics and a separate map of San Francisco Police Department report rows. |
+| SOS & account | In-app alerts between paired users, optional GPS, acknowledgments, phone and text shortcuts. Accounts require the FastAPI server. |
+| Prediction, Explorer and Time patterns | A simulation for comparing forecasts, map clusters and relative density. No public or private reports are mixed into the simulation. |
+
+## Police data
+
+Open **Police data** from the dashboard or `/assets/police.html`. The two releases differ in scope and granularity.
+
+- **India — Delhi Police.** [Official statistics](https://delhipolice.gov.in/statistics), [Crime in Delhi PDF](https://delhipolice.gov.in/Images/HTMLfiles/Crime%20In%20Delhi%282%29.pdf). `frontend/data/delhi.json` contains 21 series, including totals, for 2011–2021. The last two columns of the PDF compare partial years through 15 July; they are excluded. Do not sum totals with their subcategories. The source has no street coordinates. Run `python import_delhi.py` with development dependencies to reproduce the import. It checks the document hash, column count and annual totals; review any new format before changing the digest.
+- **US — San Francisco Police Department.** [DataSF dataset wg3w-h783](https://data.sf.gov/d/wg3w-h783), [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/). The server requests the latest 2,000 geocoded rows ordered by incident time and row ID at startup and every 15 minutes. This rolling window includes non-criminal reports, excludes rows without coordinates or a category, and may contain multiple rows per case. The department shifts locations to nearby intersections. The displayed sync time is when SATARK fetched the release, **not** the incident date or a guarantee of immediate publication.
+
+The server validates each replacement window, retaining only local date, category and coordinates rounded to four decimals. `GET /api/police` returns a saved snapshot until a refresh succeeds. On failure the prior window is marked stale. Set `SATARK_SYNC=0` for offline operation. Run `python police.py` to refresh the bundled `frontend/data/sf.json` fallback intentionally. The active server cache lives outside the web root.
+
+Both the SFPD map and synthetic Explorer offer a **Heatmap** mode. It sums Gaussian kernels around the selected records and scales color to the densest visible area. The scale changes on zoom, pan or filter changes. Density is not an estimate of personal risk.
+
+## Private alerts
+
+1. Run the server and open `/assets/safety.html`. Create an account with a 12–128 character password. Scan the local QR code or enter the key in an authenticator app and confirm the six-digit code. Future logins require a fresh code. Keep the authenticator backed up; there is no password-only recovery.
+2. On another device or browser profile connected to the **same server**, the recipient creates their own account, clicks **Generate invitation**, and privately shares the one-use code. The sender enters it within ten minutes. Verify the recipient name before sending. Pair in reverse to receive alerts from each other.
+3. Optionally attach GPS, then confirm **Send SOS**. The recipient's open Safety page checks its private inbox every five seconds. They can acknowledge the alert. The sender can mark it resolved to clear its stored coordinates. The server expires alerts after 24 hours and sweeps expired records every five minutes. Disconnecting revokes both directions and clears shared inbox entries.
+
+**Delivery limits:** the page has to be open for in-app notifications. There is no background push or automatic police response. **Call 112** opens the dialer for India; **Compose SOS text** opens the device's SMS composer. The user completes the call or message. Location is off by default. Following a location link opens Google Maps with those coordinates.
+
+### Server configuration
+
+Profiles persist in SQLite. Passwords use Argon2id, OTP seeds use Fernet encryption, and session tokens are stored as hashes. Browser sessions expire after eight hours. Use HTTPS outside localhost, serve the client and API from one origin, and run a single worker for the refresh scheduler. Keep server state outside web and Git roots when deploying.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `SATARK_STATE` | Private directory for `accounts.sqlite3`, `otp.key` and the latest police window. Default: ignored `.satark/`. Restrict access to the server account; preserve the OTP key when migrating. |
+| `SATARK_DISPATCH_URL` | Optional authorized HTTPS responder integration endpoint. |
+| `SATARK_DISPATCH_TOKEN` | Server-only bearer credential for that endpoint. |
+| `SATARK_DISPATCH_USERS` | Comma-separated allowed sender account IDs, shown under **Account ID for responder setup**. |
+
+External dispatch is off unless all three dispatch settings are present and the sender opts in for that alert. It makes a single HTTPS POST with `Idempotency-Key: <alert ID>` and JSON fields `id`, `sender_id`, `type` (`SOS`), `created` (Unix seconds), `lat` and `lon` (nullable). The recipient service must already recognize the sender ID. A 2xx response means the endpoint accepted the request, not that help is on the way. A timeout is marked unknown and is not automatically retried. Resolving a local alert does not cancel an external request. No agency credentials are included.
 
 ![Delhi prediction and backtest](docs/prediction.png)
 
-The included dataset has 5,000 **synthetic** events across 10 Indian cities from 2018 to 2024. The generator scatters coordinates around city centres, samples timestamps and independently picks categories using fixed weights. Forecasts apply only to this simulation.
+## Simulation
+
+The included `crimes.csv` has 5,000 **synthetic** events across 10 Indian cities from 2018 to 2024. The generator scatters coordinates around city centres, samples timestamps and independently picks categories using fixed weights. Forecasts apply only to this simulation.
 
 ## Prediction task
 
@@ -31,7 +69,7 @@ On macOS or Linux, activate the environment with `source .venv/bin/activate` ins
 
 ## A one-minute demo
 
-Start in **Prediction**. Select a historical month to inspect the forecast and its error, return to January 2025 for the unseen month, then change the category. Export downloads the full replay and prediction. Open **Explorer** for the map:
+The app opens in **Map explorer**. Select **Forecast** to inspect a historical month and its prediction error, return to January 2025 for the unseen month, then change the category. Export downloads the full replay and prediction. Open **Map explorer** to return to the map:
 
 ![Delhi view with the 10 km selection and category breakdown](docs/explorer.png)
 
@@ -58,13 +96,13 @@ python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-The tests cover distance across the date line, shared area filters, cluster membership, empty selections, sampling without replacement and invalid queries.
+Tests cover analytics, dataset integrity, enrollment, replay protection, session expiry on logout, pairing, alert privacy and responder permissions. They use isolated state, disable data refresh and mock external dispatch. Never use live emergency services for testing.
 
 ## GitHub Pages
 
 Run `python build_pages.py` with the same Python dependencies to generate `site/`. Serve it locally with `python -m http.server 8021 --directory site` or publish its contents at the root of the `gh-pages` branch.
 
-The hosted edition runs the Python models at build time. It includes all city/category forecasts, K-Means groups for every filter combination and reference intervals for each sample size. The browser filters the synthetic records and computes circle membership locally. Rebuild after changing the dataset or models. The live FastAPI endpoints and `/docs` are available when running the Python server locally.
+The hosted edition runs the Python models at build time. It includes all city/category forecasts, K-Means groups for every filter combination and reference intervals for each sample size. The browser filters the synthetic records and computes circle membership locally. On the San Francisco tab it queries DataSF directly, falling back to the bundled snapshot. Rebuild after changing the dataset or models. Static hosting supports the call and SMS shortcuts; sign-in, paired alerts, responder integration and `/docs` require FastAPI.
 
 ## Credits
 

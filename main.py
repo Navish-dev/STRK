@@ -1,21 +1,69 @@
-"""SATARK: explore the supplied synthetic data, one city at a time."""
+"""SATARK: simulated analytics, public police data and private safety alerts."""
+import asyncio
+import os
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sklearn.cluster import KMeans
 from scipy.stats import hypergeom
 from threadpoolctl import threadpool_limits
 from forecast import forecast_series
+import police
+import safety
 
 ROOT = Path(__file__).parent
 R = 6371.0088  # mean Earth radius in kilometres
-app = FastAPI(title="SATARK · Crime forecasting lab", version="2.1")
+
+async def cleanup(app):
+    while True:
+        await asyncio.to_thread(safety.housekeeping, app)
+        await asyncio.sleep(300)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.directory = police.STATE
+    app.state.cipher = safety.initialize(app.state.directory)
+    app.state.dummy = safety.HASHER.hash(os.urandom(32))
+    app.state.police = police.saved_window()
+    tasks = [asyncio.create_task(cleanup(app))]
+    if os.getenv("SATARK_SYNC", "1") != "0":
+        tasks.append(asyncio.create_task(police.synchronize(app)))
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+app = FastAPI(title="SATARK", version="3.0", lifespan=lifespan)
+app.include_router(safety.router)
 app.mount("/assets", StaticFiles(directory=ROOT / "frontend"), name="assets")
+
+
+@app.middleware("http")
+async def privacy_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith(("/api/safety/", "/assets/safety.")):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
+            "form-action 'self'; object-src 'none'; base-uri 'none'"
+        )
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/api/police")
+def police_window(request: Request):
+    return request.app.state.police
 
 data = pd.read_csv(ROOT / "crimes.csv", parse_dates=["timestamp"])
 data["year"] = data.timestamp.dt.year

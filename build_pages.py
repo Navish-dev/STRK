@@ -58,6 +58,9 @@ def build():
     source = ROOT / "frontend"
     shutil.copytree(source, SITE / "assets", dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("index.html"))
+    for page in ("safety.html", "police.html"):
+        target = SITE / "assets" / page
+        target.write_text(target.read_text(encoding="utf8").replace("<body ", "<body data-pages "), encoding="utf8")
     html = (source / "index.html").read_text(encoding="utf-8")
     html = html.replace('"/assets/', '"./assets/').replace('href="/"', 'href="./"')
     html = html.replace('href="/docs"', 'href="https://github.com/Navish-dev/STRK#prediction-task"')
